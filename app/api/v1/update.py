@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from app.api.deps import CurrentUser, require_admin
+from app.core.config import get_settings
 from app.workers.update_checker import UpdateStatus, get_update_status, perform_install
 
 router = APIRouter()
@@ -25,6 +26,8 @@ class UpdateCheckResponse(BaseModel):
     download_url: str | None
     release_notes: str | None
     check_error: str | None
+    # true = instalado pelo Setup do Windows: atualizar = baixar e rodar o novo Setup no servidor.
+    install_managed: bool = False
 
 
 @router.get("/check", response_model=UpdateCheckResponse)
@@ -40,6 +43,7 @@ async def check_update(
         download_url=s.download_url,
         release_notes=s.release_notes,
         check_error=s.check_error,
+        install_managed=get_settings().install_managed,
     )
 
 
@@ -52,6 +56,14 @@ async def install_update(
     Responde 202 imediatamente; download e substituicao ocorrem em background.
     Em modo desenvolvimento (nao-frozen) retorna 202 com aviso no log, sem reiniciar.
     """
+    if get_settings().install_managed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Instalacao gerenciada pelo Setup: baixe o novo QueryAstra-Setup e execute-o "
+                "no servidor (banco e configuracao sao preservados)."
+            ),
+        )
     s = get_update_status()
     if not s.update_available or not s.download_url:
         raise HTTPException(

@@ -2,6 +2,8 @@
 # PyInstaller spec for queryastra backend (Python 3.12)
 # Build: uv run pyinstaller queryastra.spec --clean
 
+from PyInstaller.utils.hooks import collect_submodules
+
 block_cipher = None
 
 a = Analysis(
@@ -13,7 +15,8 @@ a = Analysis(
         ('migrations', 'migrations'),
         ('alembic.ini', '.'),
     ],
-    hiddenimports=[
+    hiddenimports=collect_submodules('app') + [
+        # Todo o pacote `app`: coletores e workers sao carregados por tipo de banco/flag em runtime.
         # asyncpg C extension pieces PyInstaller misses
         'asyncpg',
         'asyncpg.pgproto',
@@ -147,7 +150,8 @@ a = Analysis(
         'matplotlib',
         'numpy',
         'pandas',
-        'PIL',
+        # PIL NAO pode ser excluido: o reportlab (PDF de relatorios/exportacao) importa Pillow em
+        # reportlab.lib.utils - sem ele o backend nem sobe ("No module named 'PIL'").
         'IPython',
         'jupyter',
         'notebook',

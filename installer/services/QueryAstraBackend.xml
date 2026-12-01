@@ -1,8 +1,10 @@
 <!--
   Servico do backend (WinSW 2.x). %BASE% = pasta deste XML ({app}\services).
+  Escuta so em 127.0.0.1: quem atende a rede e o proxy (QueryAstraProxy).
   A configuracao (DATABASE_URL, chaves, flags de worker) fica em %ProgramData%\QueryAstra\config\.env,
   lida pelo pydantic-settings a partir do diretorio de trabalho - nunca neste XML, que fica em
   Program Files com leitura liberada para todos os usuarios.
+  A conta (LocalService) e definida pelo configure.ps1 com `sc config ... obj=`.
 -->
 <service>
   <id>QueryAstraBackend</id>
@@ -13,10 +15,6 @@
   <workingdirectory>%ProgramData%\QueryAstra\config</workingdirectory>
   <startmode>Automatic</startmode>
   <depend>QueryAstraDB</depend>
-  <serviceaccount>
-    <domain>NT AUTHORITY</domain>
-    <user>LocalService</user>
-  </serviceaccount>
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="30 sec"/>
   <resetfailure>1 hour</resetfailure>

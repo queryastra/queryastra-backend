@@ -1,0 +1,25 @@
+<!--
+  Proxy reverso (Caddy): unica porta exposta na rede. /api/* (inclui o WebSocket /api/v1/ws/live)
+  vai para o backend, o resto para o frontend - tudo na mesma origem, sem CORS e sem URL fixa no
+  bundle do frontend. A porta e o Caddyfile ficam em %ProgramData%\QueryAstra\config\Caddyfile.
+-->
+<service>
+  <id>QueryAstraProxy</id>
+  <name>QueryAstra Proxy (HTTP)</name>
+  <description>Proxy reverso que publica o QueryAstra na rede.</description>
+  <executable>%BASE%\..\caddy\caddy.exe</executable>
+  <arguments>run --config "%ProgramData%\QueryAstra\config\Caddyfile" --adapter caddyfile</arguments>
+  <workingdirectory>%ProgramData%\QueryAstra\caddy</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>QueryAstraBackend</depend>
+  <depend>QueryAstraFrontend</depend>
+  <env name="XDG_DATA_HOME" value="%ProgramData%\QueryAstra\caddy\data"/>
+  <env name="XDG_CONFIG_HOME" value="%ProgramData%\QueryAstra\caddy\config"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>%ProgramData%\QueryAstra\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

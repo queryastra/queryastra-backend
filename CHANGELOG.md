@@ -1,5 +1,17 @@
 # Changelog
 
+## [Não lançado]
+
+### Novas funcionalidades
+- **Instalador Windows completo** (`installer/`): um único `QueryAstra-Setup-<versão>.exe` instala PostgreSQL 16 + TimescaleDB (baixados dos sites oficiais durante a instalação, com SHA256 conferido), backend, frontend e um proxy (Caddy) como serviços do Windows, abre a porta HTTP escolhida no firewall e deixa o sistema acessível a toda a rede pelo navegador. Atualização preserva banco, `.env` e porta; desinstalação pergunta se apaga os dados. Inclui diagnóstico, smoke test (`installer/tests/smoke.ps1`) e roteiro de teste. Ver `installer/README.md`
+- `queryastra.exe migrate`: aguarda o banco e aplica as migrations (usado pelo instalador)
+- `INSTALL_MODE=setup`: instalação feita pelo Setup — `GET /update/check` devolve `install_managed` e aponta para o `*Setup*.exe` da Release; `POST /update/install` responde 409 (o serviço não se substitui sozinho)
+
+### Correções
+- O aviso de "senha padrão do admin" agora confere a senha real do usuário no banco (antes só olhava `ADMIN_PASSWORD`, que o instalador remove do `.env` depois do primeiro start)
+- `queryastra.exe --version` mostrava `0.1.0` fixo e a porta padrão era 8000 (agora a versão real e 8124)
+- O build do Windows publicado na Release passa a ser o Setup; o `.exe` avulso (só backend) deixou de ser gerado
+
 ## [0.2.5] — 2026-11-26
 
 ### Correções

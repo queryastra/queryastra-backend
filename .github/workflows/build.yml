@@ -21,9 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            artifact_suffix: windows-x64.exe
-            dist_file: queryastra.exe
+          # Windows: o artefato e o QueryAstra-Setup (installer.yml), que instala banco, backend,
+          # frontend e proxy. O .exe avulso so tinha o backend e nao e mais publicado.
           - os: ubuntu-latest
             artifact_suffix: linux-x64
             dist_file: queryastra
@@ -55,19 +54,10 @@ jobs:
       - name: Build executable
         run: uv run pyinstaller queryastra.spec --clean --distpath dist --workpath build
 
-      - name: Smoke-test (non-Windows)
-        if: runner.os != 'Windows'
+      - name: Smoke-test
         run: |
           chmod +x dist/queryastra
           timeout 5 dist/queryastra --version || true
-
-      - name: Smoke-test (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $proc = Start-Process -FilePath "dist\queryastra.exe" -ArgumentList "--version" -PassThru -NoNewWindow
-          Start-Sleep 3
-          Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue
 
       - name: Rename artifact
         shell: bash

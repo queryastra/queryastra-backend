@@ -1,16 +1,18 @@
 name: Build Windows Installer
 
-# ESBOCO: so dispara manualmente enquanto o instalador completo nao for validado de ponta a
-# ponta. Quando estiver pronto, adicionar `push: tags: ['v*']` e anexar o Setup na Release
-# (substituindo o queryastra-windows-x64.exe avulso do build.yml).
+# Gera o QueryAstra-Setup-<versao>.exe (banco + backend + frontend + proxy) e, em tag `v*`, o anexa
+# a Release - o banner de atualizacao do produto procura o asset `*Setup*.exe`.
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 jobs:
   installer:
     runs-on: windows-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout backend
         uses: actions/checkout@v4
@@ -44,12 +46,29 @@ jobs:
           path: installer/.cache
           key: installer-deps-${{ hashFiles('installer/versions.psd1') }}
 
-      - name: Build installer
+      - name: Build payload (backend + frontend + components)
         shell: pwsh
-        run: ./installer/build-installer.ps1 -FrontendDir frontend-src
+        run: ./installer/build-installer.ps1 -FrontendDir frontend-src -PayloadOnly
+
+      - name: Smoke test (instalacao nova + atualizacao, acesso pelo IP)
+        shell: pwsh
+        run: ./installer/tests/smoke.ps1
+
+      - name: Build Setup
+        shell: pwsh
+        run: ./installer/build-installer.ps1 -FrontendDir frontend-src -SkipBackendBuild -SkipFrontendBuild
 
       - uses: actions/upload-artifact@v4
         with:
           name: queryastra-setup
           path: installer/output/*.exe
-          retention-days: 7
+          retention-days: 14
+
+      - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/output/*.exe
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}

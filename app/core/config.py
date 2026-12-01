@@ -333,6 +333,15 @@ class Settings(BaseSettings):
     # Habilitado por default (true); desative com UPDATE_CHECK_ENABLED=false se o servidor
     # nao tiver acesso a internet ou se a politica de seguranca proibir chamadas externas.
     update_check_enabled: bool = Field(default=True, alias="UPDATE_CHECK_ENABLED")
+    # "setup" = instalado pelo Setup do Windows (servico sem permissao de admin): o servidor nao
+    # se substitui sozinho; o banner aponta para o novo Setup, que o administrador roda no
+    # servidor. Vazio (default) = comportamento anterior (binario avulso / Docker / dev).
+    install_mode: str = Field(default="", alias="INSTALL_MODE")
+
+    @property
+    def install_managed(self) -> bool:
+        return self.install_mode.strip().lower() == "setup"
+
     # Intervalo (segundos) entre verificacoes. Default 86400s (1 dia) — sobrescreva com
     # UPDATE_CHECK_INTERVAL_SECONDS para ambientes onde se prefere verificar com mais frequencia.
     update_check_interval_seconds: int = Field(default=86400, alias="UPDATE_CHECK_INTERVAL_SECONDS")

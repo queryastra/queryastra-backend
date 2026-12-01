@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from app.core.config import get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -96,7 +97,7 @@ class UpdateChecker:
             latest_tag = data.get("tag_name", "").lstrip("v")
             assets: list[dict] = data.get("assets", [])
             release_notes: str = data.get("body", "") or ""
-            download_url = _pick_asset(assets)
+            download_url = _pick_asset(assets, managed=get_settings().install_managed)
             update_available = bool(latest_tag) and latest_tag != APP_VERSION
 
             _current_status = UpdateStatus(
@@ -123,8 +124,18 @@ class UpdateChecker:
             )
 
 
-def _pick_asset(assets: list[dict]) -> str | None:
-    """Retorna a URL de download do asset correspondente ao OS atual."""
+def _pick_asset(assets: list[dict], managed: bool = False) -> str | None:
+    """Retorna a URL de download do asset correspondente ao OS atual.
+
+    Instalado pelo Setup (`managed`): o asset util e o proprio Setup (`QueryAstra-Setup-*.exe`),
+    nao o binario avulso.
+    """
+    if managed:
+        for asset in assets:
+            name: str = asset.get("name", "").lower()
+            if "setup" in name and name.endswith(".exe"):
+                return asset.get("browser_download_url")
+        return None
     os_key = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(platform.system(), "")
     for asset in assets:
         name: str = asset.get("name", "").lower()

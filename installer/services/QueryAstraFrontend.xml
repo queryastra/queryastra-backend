@@ -1,4 +1,4 @@
-<!-- Servico do frontend (WinSW 2.x): Next.js standalone rodando no node.exe embutido. -->
+<!-- Servico do frontend (WinSW 2.x): Next.js standalone no node.exe embutido, so em 127.0.0.1. -->
 <service>
   <id>QueryAstraFrontend</id>
   <name>QueryAstra Frontend</name>
@@ -10,12 +10,8 @@
   <depend>QueryAstraBackend</depend>
   <env name="NODE_ENV" value="production"/>
   <env name="PORT" value="3001"/>
-  <!-- So localhost por padrao; acesso por outras maquinas = item pendente (installer/README.md). -->
   <env name="HOSTNAME" value="127.0.0.1"/>
-  <serviceaccount>
-    <domain>NT AUTHORITY</domain>
-    <user>LocalService</user>
-  </serviceaccount>
+  <env name="NEXT_TELEMETRY_DISABLED" value="1"/>
   <onfailure action="restart" delay="10 sec"/>
   <resetfailure>1 hour</resetfailure>
   <logpath>%ProgramData%\QueryAstra\logs</logpath>

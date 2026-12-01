@@ -32,7 +32,7 @@ from app.repositories.instance_database_sleeping_overrides_repository import (
 from app.repositories.instances_repository import InstancesRepository
 from app.repositories.system_license_repository import SystemLicenseRepository
 from app.repositories.users_repository import UsersRepository
-from app.services.auth_service import hash_password
+from app.services.auth_service import hash_password, verify_password
 from app.services.email_service import load_email_config, parse_recipients
 from app.services.notification_service import NotificationService
 from app.workers.alerting_worker import AlertingWorker
@@ -81,6 +81,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await users_repo.create(settings.admin_username, hashed, "admin")
             await session.commit()
             logger.info("Usuario admin seed criado: %s", settings.admin_username)
+            admin_uses_default_password = settings.admin_password == "admin"
+        else:
+            admin_uses_default_password = verify_password("admin", existing.hashed_password)
+        if admin_uses_default_password:
+            logger.warning(
+                "SEGURANÇA: o usuario '%s' ainda usa a senha padrao 'admin'. "
+                "Troque a senha do administrador antes de expor o sistema em rede.",
+                settings.admin_username,
+            )
 
     # Seed: grava system_settings com os valores das variaveis de ambiente se a linha ainda nao
     # existir. ON CONFLICT (id) DO NOTHING — banco recem-criado recebe os valores do .env;
@@ -434,11 +443,8 @@ def create_app() -> FastAPI:
             "SEGURANÇA: JWT_SECRET_KEY ainda é o valor padrão inseguro. "
             "Defina JWT_SECRET_KEY no .env com uma string aleatória longa antes de expor em rede."
         )
-    if settings.admin_password == "admin":
-        logger.warning(
-            "SEGURANÇA: ADMIN_PASSWORD ainda é 'admin'. "
-            "Troque a senha do administrador antes de expor o sistema em rede."
-        )
+    # A senha padrao do admin e checada no lifespan, contra o hash gravado no banco (o `.env` do
+    # instalador Windows nao guarda ADMIN_PASSWORD depois do primeiro start).
 
     is_dev = settings.environment == "development"
     app = FastAPI(

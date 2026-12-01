@@ -17,10 +17,8 @@ import time
 
 import uvicorn
 
-# Import explicito: o uvicorn recebe o objeto (e nao a string "app.main:app") para o PyInstaller
-# enxergar o pacote `app` na analise estatica e embuti-lo inteiro no executavel.
-from app.main import app as fastapi_app
-from app.workers.update_checker import APP_VERSION
+# Os imports de `app.*` ficam dentro das funcoes (o PyInstaller os enxerga do mesmo jeito) para
+# `--version` e `migrate` nao carregarem a aplicacao inteira nem validarem configuracao de runtime.
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8124
@@ -75,6 +73,8 @@ def _migrate() -> None:
 def main() -> None:
     args = sys.argv[1:]
     if "--version" in args:
+        from app.workers.update_checker import APP_VERSION
+
         print(f"queryastra {APP_VERSION}")
         return
     if args and args[0] == "migrate":
@@ -88,6 +88,8 @@ def main() -> None:
             host = args[i + 1]
         if arg == "--port" and i + 1 < len(args):
             port = int(args[i + 1])
+
+    from app.main import app as fastapi_app
 
     uvicorn.run(fastapi_app, host=host, port=port, log_level="info")
 

@@ -1,91 +1,152 @@
-# Instalador Windows completo — ESBOÇO
+# Instalador Windows do QueryAstra
 
-Gera um único `QueryAstra-Setup-<versão>.exe` que instala **tudo** numa máquina Windows sem
-Docker: banco de persistência (PostgreSQL 16 + TimescaleDB), backend e frontend, rodando como
-serviços do Windows. Hoje o `.exe` do [build.yml](../.github/workflows/build.yml) é só o
-backend PyInstaller e depende de um TimescaleDB já existente.
+Um único `QueryAstra-Setup-<versão>.exe` instala **tudo** num servidor Windows, sem Docker:
+banco (PostgreSQL 16 + TimescaleDB), backend, frontend e um proxy que publica o sistema na rede.
+Depois da instalação, qualquer pessoa da rede abre o QueryAstra pelo navegador em
+`http://nome-do-servidor` (ou `http://IP`).
 
-> Status: esboço, **nunca executado de ponta a ponta**. Scripts com sintaxe validada; ver
-> "Pendências" antes de publicar no site.
+Roteiro para validar numa máquina de teste: [ROTEIRO-DE-TESTE.md](ROTEIRO-DE-TESTE.md).
+
+## Requisitos do servidor
+
+- Windows 10/11 ou Windows Server 2016+ (x64), conta de administrador.
+- **Internet durante a instalação**, com acesso a `get.enterprisedb.com` e `github.com`: o Setup
+  baixa o PostgreSQL 16.16 (~360 MB) e o TimescaleDB 2.32.1 (~9 MB), confere o SHA256 de cada um e
+  só então instala. (O TimescaleDB 2.32.1 exige PostgreSQL 16.16 ou superior: a DLL não carrega no
+  16.13. Ao trocar uma das versões em `versions.psd1`, rode o smoke test.) Depois de instalado, o QueryAstra não precisa de internet para funcionar.
+- ~2 GB livres em disco + espaço para o histórico coletado.
+- Uma porta TCP livre para o acesso web (padrão 80).
 
 ## O que é instalado
 
-| Onde | O quê |
-|---|---|
-| `C:\Program Files\QueryAstra\backend\queryastra.exe` | Backend (PyInstaller) |
-| `...\frontend\` + `...\node\node.exe` | Frontend Next.js `standalone` + runtime Node |
-| `...\pgsql\` | PostgreSQL 16 (zip da EDB, sem pgAdmin) com as DLLs do TimescaleDB copiadas para dentro |
-| `...\services\` | WinSW: `QueryAstraBackend.exe/.xml`, `QueryAstraFrontend.exe/.xml` |
-| `%ProgramData%\QueryAstra\pgdata` | Cluster do banco |
-| `%ProgramData%\QueryAstra\config\.env` | Configuração e segredos (ACL: SYSTEM, Administradores, LocalService) |
-| `%ProgramData%\QueryAstra\logs` | Logs dos serviços e da instalação (`install-*.log`) |
-
-| Serviço Windows | Conta | Porta | Depende de |
+| Serviço Windows | O que é | Escuta em | Conta |
 |---|---|---|---|
-| `QueryAstraDB` (pg_ctl register) | NetworkService | 5433 (próxima livre se ocupada) | — |
-| `QueryAstraBackend` | LocalService | 127.0.0.1:8124 | QueryAstraDB |
-| `QueryAstraFrontend` | LocalService | 127.0.0.1:3001 | QueryAstraBackend |
+| `QueryAstraDB` | PostgreSQL 16 + TimescaleDB, instância própria | `localhost:5433` | NetworkService |
+| `QueryAstraBackend` | API e coletores (`queryastra.exe`) | `127.0.0.1:8124` | LocalService |
+| `QueryAstraFrontend` | Interface (Next.js no `node.exe` embutido) | `127.0.0.1:3001` | LocalService |
+| `QueryAstraProxy` | Caddy: **único componente exposto na rede** | `0.0.0.0:<porta HTTP>` | LocalService |
 
-Porta do banco: 5433, e não 5432, para não colidir com um PostgreSQL que o cliente já tenha
-(comum em quem monitora PostgreSQL). Backend/frontend usam as portas fixas do projeto.
+O proxy envia `/api/*` (inclui o WebSocket `/api/v1/ws/live`) ao backend e o resto ao frontend,
+tudo na mesma origem — por isso o frontend do Setup é compilado **sem endereço fixo** de backend.
+O banco é uma instância dedicada (não mexe em PostgreSQL que o servidor já tenha; usa 5433 e, se
+ocupada, a próxima livre).
 
-## Fluxo do setup
+| Pasta | Conteúdo |
+|---|---|
+| `C:\Program Files\QueryAstra` | binários: `backend\`, `frontend\`, `node\`, `caddy\`, `pgsql\`, `services\`, `scripts\` |
+| `%ProgramData%\QueryAstra\config\.env` | configuração e segredos (acesso só SYSTEM, Administradores e LocalService) |
+| `%ProgramData%\QueryAstra\config\Caddyfile` | porta e rotas do proxy (preservado em atualizações) |
+| `%ProgramData%\QueryAstra\pgdata` | dados do banco |
+| `%ProgramData%\QueryAstra\logs` | logs dos serviços e `install-*.log` da instalação |
 
-1. Assistente pede a senha do `admin` (só em instalação nova; mínimo 8, diferente de `admin`).
-2. Atualização: para os 3 serviços antes de copiar os binários.
-3. Copia o payload para `Program Files\QueryAstra`.
-4. `scripts\configure.ps1` (oculto, log em `logs\install-*.log`):
-   - instala o VC++ runtime se faltar;
-   - **instalação nova**: `initdb` (superusuário `queryastra`, senha aleatória, scram-sha-256),
-     `postgresql.conf` com `shared_preload_libraries=timescaledb`, `listen_addresses=localhost`,
-     telemetria do Timescale desligada; registra `QueryAstraDB`; `CREATE DATABASE` +
-     `CREATE EXTENSION timescaledb`; gera `CREDENTIAL_ENCRYPTION_KEY` (Fernet) e `JWT_SECRET_KEY`
-     em PowerShell puro e grava o `.env`;
-   - **atualização**: preserva banco e `.env`;
-   - `queryastra.exe migrate` (novo subcomando do [_entry.py](../_entry.py): espera o banco e
-     roda `alembic upgrade head` com os arquivos embutidos no executável);
-   - registra (ou `refresh`) os serviços WinSW, sobe tudo e espera `/health` e a porta 3001.
-5. Atalho "QueryAstra" no menu Iniciar abre `http://localhost:3001`.
+O instalador também cria a regra de firewall de entrada **TCP na porta HTTP, em todos os perfis de
+rede** (grupo `QueryAstra`).
 
-Desinstalar remove os serviços e os binários; os dados em `%ProgramData%\QueryAstra` só são
-apagados se o usuário responder "Sim" (padrão "Não"), para permitir reinstalar sem perder o
-histórico nem as chaves que decifram as senhas das instâncias.
+## Instalar
+
+Interativo: executar o Setup como administrador. Ele pergunta a **porta HTTP** (testa se está
+livre) e a **senha do `admin`** (mínimo 8 caracteres, diferente de `admin`), baixa o banco,
+instala, sobe os serviços, confere tudo (backend, frontend, proxy, login do admin) e mostra na
+última tela os endereços de acesso. Só então a senha do admin é removida do `.env`.
+
+Silencioso (instalação nova):
+
+```powershell
+.\QueryAstra-Setup-0.2.5.exe /VERYSILENT /SUPPRESSMSGBOXES /HTTPPORT=80 /ADMINPASS=SenhaForte123
+```
+
+A linha de comando fica visível a outros processos; prefira o modo interativo em servidor
+compartilhado.
+
+**Aviso do Windows ("O Windows protegeu o computador")**: o Setup não é assinado digitalmente
+(decisão: sem certificado de código). Clicar em **Mais informações → Executar assim mesmo**.
+Assinar o Setup é só configurar o `SignTool` no `.iss` quando houver certificado.
+
+## Atualizar
+
+Rodar o Setup da versão nova sobre a instalação existente (interativo ou `/VERYSILENT`): ele para os
+serviços, troca os binários, mantém banco, `.env`, `Caddyfile` e porta, atualiza a extensão
+TimescaleDB e aplica as migrations. Não pede senha nem porta. O banner de atualização do próprio
+QueryAstra (visível ao admin) aponta para o download do Setup novo — o serviço não consegue se
+substituir sozinho (roda sem privilégio de administrador), por isso o passo final é rodar o Setup
+no servidor.
+
+Limite: atualização de **versão principal do PostgreSQL** (16 → 17) não é automática; o Setup
+detecta e para com mensagem clara, sem alterar nada (exige `pg_upgrade`).
+
+## Desinstalar
+
+Painel de Controle → Aplicativos, ou o desinstalador na pasta de instalação. Remove serviços,
+binários e regra de firewall. Pergunta se deve apagar também os **dados** (padrão: não); mantendo-os,
+uma reinstalação reaproveita histórico, instâncias cadastradas e as chaves que decifram as senhas.
+
+## Diagnóstico
+
+Atalho **Diagnóstico do QueryAstra** (menu Iniciar): grava um `.txt` na área de trabalho com
+serviços, portas, firewall, respostas HTTP, `.env` com segredos mascarados e o fim de cada log.
+É o arquivo a mandar quando algo não funciona. O log completo da instalação fica em
+`%ProgramData%\QueryAstra\logs\install-*.log`.
 
 ## Build
 
-Pré-requisitos: Inno Setup 6, uv, Node 22, checkout do `queryastra-frontend`.
+Pré-requisitos: Inno Setup 6.2+ (`ISCC.exe`), uv, Node 22, checkout do `queryastra-frontend`.
 
 ```powershell
 powershell.exe -ExecutionPolicy Bypass -File installer\build-installer.ps1 -FrontendDir ..\queryastra-frontend
 ```
 
 Saída: `installer\output\QueryAstra-Setup-<versão>.exe` (versão lida de `APP_VERSION`).
-Componentes de terceiros fixados em [versions.psd1](versions.psd1), baixados em
-`installer\.cache` e conferidos por SHA256. No CI: [installer.yml](../.github/workflows/installer.yml)
-(só `workflow_dispatch` por enquanto; precisa do secret `FRONTEND_REPO_TOKEN`).
+O frontend é compilado numa cópia limpa da pasta (sem `.env*`), para um `.env.local` de
+desenvolvimento nunca embutir `localhost:8124`. Versões e SHA256 dos componentes ficam em
+[versions.psd1](versions.psd1); o build falha se algum hash divergir.
 
-## Pendências (antes de publicar)
+CI: [installer.yml](../.github/workflows/installer.yml) — a cada tag `v*` gera o Setup e o anexa à
+Release (o botão "baixar atualização" do banner procura o asset `*Setup*.exe`). Precisa do secret
+`FRONTEND_REPO_TOKEN` (leitura do repositório do frontend).
 
-1. **Licença do TimescaleDB** — as migrations usam continuous aggregates, refresh policies e
-   retention policies, que são da edição Community (Timescale License, TSL), não da Apache 2.
-   A TSL permite uso gratuito mas restringe redistribuição/oferta como serviço; **validar com o
-   jurídico** se embutir as DLLs TSL num produto comercial vendido é permitido.
-2. **Build Windows do TimescaleDB** — confirmar que a versão escolhida ainda publica o zip
-   Windows para PG 16 e preencher versões/SHA256 em `versions.psd1`.
-3. **Teste de ponta a ponta** numa VM Windows 10/11 e Windows Server limpa: instalação nova,
-   atualização sobre versão anterior, desinstalação com e sem dados, porta 5433 ocupada.
-4. **PyInstaller** — confirmar que o `.exe` gerado contém todo o pacote `app` (agora importado
-   explicitamente) e que as migrations, carregadas como arquivo, conseguem importar `app.*`.
-5. **Auto-update** — o [update_checker](../app/workers/update_checker.py) troca o `.exe` no lugar;
-   com o serviço como LocalService em Program Files isso falha. O `.env` instalado vem com
-   `UPDATE_CHECK_ENABLED=false`; o updater precisa baixar o `QueryAstra-Setup-*.exe` da Release
-   e rodá-lo com `/VERYSILENT` (o setup já trata atualização preservando dados).
-6. **Acesso de outras máquinas** — tudo escuta só em localhost e `NEXT_PUBLIC_API_BASE_URL` é
-   embutido no build como `http://localhost:8124`. Para servidor compartilhado: fazer o Next
-   reencaminhar `/api` e o WebSocket ao backend (mesma origem), abrir só a 3001 e regra de firewall.
-7. **Assinatura de código** — sem certificado o SmartScreen bloqueia o setup baixado do site
-   (`SignTool` comentado no `.iss`).
-8. **Upgrade de major do PostgreSQL** (16 → 17) não é tratado: exigiria `pg_upgrade` no setup.
-9. Senha do admin continua no `.env` (o seed só cria o usuário se não existir) — avaliar limpar
-   após o primeiro start sem disparar o aviso de senha padrão em `app/main.py`.
-10. Substituir o `queryastra-windows-x64.exe` avulso do `build.yml` e o link do site pelo setup.
+### Smoke test (sem administrador)
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File installer\build-installer.ps1 -FrontendDir ..\queryastra-frontend -PayloadOnly
+powershell.exe -ExecutionPolicy Bypass -File installer\tests\smoke.ps1
+```
+
+Roda o `configure.ps1` de verdade (`-NoServices`: processos comuns, portas e pastas temporárias,
+nada de serviço/firewall) e confere: instalação nova, acesso **pelo IP da máquina** (não
+`localhost`), login com senha de caracteres especiais, WebSocket pelo proxy, bundle sem endereço
+fixo, serviços escutando só em localhost, e uma segunda execução (caminho de atualização, com
+reextração do PostgreSQL) que preserva dados. Não cobre o que exige administrador: registro dos
+serviços, regra de firewall e a interface do Setup — esses passos estão no roteiro de teste.
+
+## Licenças e origem dos componentes
+
+| Componente | Licença | Como entra |
+|---|---|---|
+| PostgreSQL 16 (binários EDB) | PostgreSQL License | baixado na instalação, SHA256 conferido |
+| TimescaleDB (build oficial Windows) | Apache 2.0 + Timescale License (TSL) | **baixado na instalação** do site oficial; o QueryAstra não o redistribui |
+| Caddy | Apache 2.0 | embutido no Setup |
+| WinSW | MIT | embutido no Setup |
+| Node.js | MIT | embutido no Setup |
+| Visual C++ Redistributable | Microsoft (redistribuível) | embutido, assinatura conferida no build |
+
+As migrations usam recursos da edição Community do TimescaleDB (continuous aggregates, políticas
+de retenção), cobertos pela TSL — uso gratuito pelo cliente; vale o jurídico revisar o termo ao
+vender como serviço gerenciado.
+
+## Limitações conhecidas
+
+- **Sem TLS**: o acesso é HTTP puro (senhas de login trafegam em claro na rede). Adequado a rede
+  interna/VPN. Para HTTPS, editar o `Caddyfile` (domínio + certificado) e reiniciar o serviço
+  `QueryAstraProxy`; o Setup preserva esse arquivo nas atualizações.
+- **IBM Db2** como banco monitorado não é garantido no Setup (o driver `ibm_db` depende de
+  bibliotecas nativas do cliente Db2; mesma restrição do deploy nativo, ver DEPLOYMENT.md).
+  Os demais engines (PostgreSQL, SQL Server, MySQL/MariaDB, Oracle, CockroachDB, Aurora, Redshift)
+  não têm essa restrição.
+- Auto-update de um clique não existe: o banner leva ao Setup novo, rodado no servidor.
+- **Antivírus agressivo** (visto no 360 Total Security durante os testes): pode segurar por instantes
+  arquivos recém-gravados (o `configure.ps1` tenta de novo por até 7 s) e apagar scripts depois da
+  instalação (o Setup recopia tudo a cada instalação/atualização, então isso não afeta o
+  funcionamento). Se um servidor de cliente bloquear a instalação, liberar a pasta
+  `C:\Program Files\QueryAstra` e `%ProgramData%\QueryAstra` no antivírus.
+- Não testado em Windows Server em produção: validado pelo smoke test (Windows 11) e pelo
+  [roteiro de teste](ROTEIRO-DE-TESTE.md).
