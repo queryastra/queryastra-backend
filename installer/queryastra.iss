@@ -263,13 +263,6 @@ begin
     end;
   end;
 
-  // Os binarios (queryastra.exe, node.exe, caddy.exe, DLLs do PostgreSQL) estao em uso pelos
-  // servicos: parar antes de sobrescrever. O configure.ps1 sobe tudo de novo.
-  StopServiceIfPresent('QueryAstraProxy');
-  StopServiceIfPresent('QueryAstraFrontend');
-  StopServiceIfPresent('QueryAstraBackend');
-  StopServiceIfPresent('QueryAstraDB');
-
   PgZipPath := '';
   TsZipPath := '';
   if NeedsComponentDownload() then
@@ -297,6 +290,15 @@ begin
       DownloadPage.Hide;
     end;
   end;
+  if Result <> '' then Exit;   // download falhou: aborta com o sistema atual ainda no ar
+
+  // Os binarios (queryastra.exe, node.exe, caddy.exe, DLLs do PostgreSQL) estao em uso pelos
+  // servicos: parar antes de sobrescrever (so depois do download, para uma falha de rede numa
+  // atualizacao nao derrubar o sistema). O configure.ps1 sobe tudo de novo.
+  StopServiceIfPresent('QueryAstraProxy');
+  StopServiceIfPresent('QueryAstraFrontend');
+  StopServiceIfPresent('QueryAstraBackend');
+  StopServiceIfPresent('QueryAstraDB');
 end;
 
 procedure RunConfigure();

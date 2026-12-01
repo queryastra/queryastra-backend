@@ -32,7 +32,11 @@ Get-NetFirewallRule -Group 'QueryAstra' -ErrorAction SilentlyContinue | Remove-N
 $pgHome = Join-Path $AppDir 'pgsql'
 if (Test-Path $pgHome) { Remove-Item -Recurse -Force $pgHome -ErrorAction SilentlyContinue }
 
-if ($RemoveData -and (Test-Path $DataRoot)) {
-    Remove-Item -Recurse -Force $DataRoot
+# Logo apos parar o banco, antivirus/indexador podem segurar arquivos por instantes: tenta de novo.
+if ($RemoveData) {
+    for ($i = 0; $i -lt 6 -and (Test-Path $DataRoot); $i++) {
+        Remove-Item -Recurse -Force $DataRoot -ErrorAction SilentlyContinue
+        if (Test-Path $DataRoot) { Start-Sleep -Seconds 2 }
+    }
 }
 exit 0
