@@ -1,0 +1,55 @@
+name: Build Windows Installer
+
+# ESBOCO: so dispara manualmente enquanto o instalador completo nao for validado de ponta a
+# ponta. Quando estiver pronto, adicionar `push: tags: ['v*']` e anexar o Setup na Release
+# (substituindo o queryastra-windows-x64.exe avulso do build.yml).
+on:
+  workflow_dispatch:
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout backend
+        uses: actions/checkout@v4
+
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: queryastra/queryastra-frontend
+          # Repo privado: criar o secret FRONTEND_REPO_TOKEN (PAT com leitura do repositorio).
+          token: ${{ secrets.FRONTEND_REPO_TOKEN }}
+          path: frontend-src
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-src/package-lock.json
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Cache third-party downloads
+        uses: actions/cache@v4
+        with:
+          path: installer/.cache
+          key: installer-deps-${{ hashFiles('installer/versions.psd1') }}
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build-installer.ps1 -FrontendDir frontend-src
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: queryastra-setup
+          path: installer/output/*.exe
+          retention-days: 7

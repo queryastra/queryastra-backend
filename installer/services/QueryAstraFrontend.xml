@@ -1,0 +1,26 @@
+<!-- Servico do frontend (WinSW 2.x): Next.js standalone rodando no node.exe embutido. -->
+<service>
+  <id>QueryAstraFrontend</id>
+  <name>QueryAstra Frontend</name>
+  <description>Interface web do QueryAstra (Next.js).</description>
+  <executable>%BASE%\..\node\node.exe</executable>
+  <arguments>server.js</arguments>
+  <workingdirectory>%BASE%\..\frontend</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>QueryAstraBackend</depend>
+  <env name="NODE_ENV" value="production"/>
+  <env name="PORT" value="3001"/>
+  <!-- So localhost por padrao; acesso por outras maquinas = item pendente (installer/README.md). -->
+  <env name="HOSTNAME" value="127.0.0.1"/>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <onfailure action="restart" delay="10 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>%ProgramData%\QueryAstra\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

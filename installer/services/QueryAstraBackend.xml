@@ -1,0 +1,30 @@
+<!--
+  Servico do backend (WinSW 2.x). %BASE% = pasta deste XML ({app}\services).
+  A configuracao (DATABASE_URL, chaves, flags de worker) fica em %ProgramData%\QueryAstra\config\.env,
+  lida pelo pydantic-settings a partir do diretorio de trabalho - nunca neste XML, que fica em
+  Program Files com leitura liberada para todos os usuarios.
+-->
+<service>
+  <id>QueryAstraBackend</id>
+  <name>QueryAstra Backend</name>
+  <description>API e coletores do QueryAstra (FastAPI).</description>
+  <executable>%BASE%\..\backend\queryastra.exe</executable>
+  <arguments>--host 127.0.0.1 --port 8124</arguments>
+  <workingdirectory>%ProgramData%\QueryAstra\config</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>QueryAstraDB</depend>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <!-- O shutdown do backend tem grace de 5 s para threads de driver presas (Docs/rules/03). -->
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>%ProgramData%\QueryAstra\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>
