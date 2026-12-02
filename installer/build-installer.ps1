@@ -145,6 +145,7 @@ if (-not $SkipFrontendBuild) {
     Push-Location $feSrc
     try {
         Remove-Item Env:NEXT_PUBLIC_API_BASE_URL, Env:NEXT_PUBLIC_WS_URL -ErrorAction SilentlyContinue
+        $env:QUERYASTRA_SAME_ORIGIN = '1'   # CSP so com 'self' (next.config.ts)
         # @swc/core recusa materializar o binario nativo em pastas com ACL permissiva (AppData\Local
         # tem uma ACE de AppContainer): usa um cache dedicado no perfil (mesmo ajuste do iniciar.bat).
         if (-not $env:SWC_NATIVE_BINDING_CACHE) { $env:SWC_NATIVE_BINDING_CACHE = Join-Path $env:USERPROFILE '.swc-cache' }
